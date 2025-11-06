@@ -44,9 +44,6 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
-    <Reference Include="tessnet2_64">
-      <HintPath>..\..\..\Libraries\tessnet2\Release64\tessnet2_64.dll</HintPath>
-    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AddAccountForm.cs">
@@ -58,6 +55,13 @@
     <Compile Include="Classes\CookieAwareWebClient.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Constants\AppConstants.cs" />
+    <Compile Include="Models\Account.cs" />
+    <Compile Include="Models\Character.cs" />
+    <Compile Include="Services\AccountService.cs" />
+    <Compile Include="Services\AuthenticationService.cs" />
+    <Compile Include="Services\LauncherService.cs" />
+    <Compile Include="Services\SettingsService.cs" />
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Accounts>
+  <!-- Example account structure for A3Launcher -->
+  <!-- Note: In production, passwords should be encrypted -->
+  <Account id="4552" username="eddow" password="your_password_here">
+    <Character name="Eddow" />
+    <Character name="Harty" />
+    <Character name="FuraxSeyen" />
+    <Character name="Ugaris4Life" />
+  </Account>
+  <Account id="25" username="tyce" password="your_password_here">
+    <Character name="Tyce" />
+    <Character name="Tycr" />
+    <Character name="Boy" />
+  </Account>
+  <Account id="34" username="magi" password="your_password_here">
+    <Character name="magi" />
+    <Character name="magifive" />
+    <Character name="magimagik" />
+  </Account>
+</Accounts>

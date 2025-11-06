@@ -1,178 +1,223 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Collections.Specialized;
-using System.ComponentModel;
-using System.Data;
-using System.Diagnostics;
-using System.Drawing;
-using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Net;
-using System.Xml;
-using A3Launcher.Properties;
-using tessnet2;
+using A3Launcher.Models;
+using A3Launcher.Services;
 
 namespace A3Launcher
 {
+    /// <summary>
+    /// The main form for the A3 Launcher application.
+    /// </summary>
     public partial class Form1 : Form
     {
+        private readonly SettingsService _settingsService;
+        private readonly AccountService _accountService;
+        private readonly LauncherService _launcherService;
+        private readonly AuthenticationService _authService;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Form1"/> class.
+        /// </summary>
         public Form1()
         {
             InitializeComponent();
+
+            // Initialize services
+            _settingsService = new SettingsService();
+            _accountService = new AccountService();
+            _launcherService = new LauncherService(_settingsService);
+            _authService = new AuthenticationService();
+
             webBrowser1.Hide();
         }
+
+        /// <summary>
+        /// Handles the form load event.
+        /// </summary>
         private void Form1_Load(object sender, EventArgs e)
         {
-            txta3path.Text = (string)Settings.Default["a3res_path"];
+            txta3path.Text = _settingsService.A3ResPath;
+        }
 
-            }
+        /// <summary>
+        /// Handles the add account button click.
+        /// </summary>
         private void button2_Click(object sender, EventArgs e)
         {
-            AddAccountForm();
+            ShowAddAccountDialog();
         }
 
-        public void AddAccountForm()
+        /// <summary>
+        /// Shows the add account dialog.
+        /// </summary>
+        private void ShowAddAccountDialog()
         {
-            AddAccountForm testDialog = new AddAccountForm();
+            using (var dialog = new AddAccountForm())
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    var account = new Account
+                    {
+                        AccountId = Guid.NewGuid().ToString(),
+                        Username = dialog.AddAccountUserID.Text,
+                        EncryptedPassword = dialog.AddAccountPassword.Text
+                    };
 
-            // Show testDialog as a modal dialog and determine if DialogResult = OK.
-            if (testDialog.ShowDialog(this) == DialogResult.OK)
-            {
-                // Read the contents of testDialog's TextBox.
-                MessageBox.Show(testDialog.AddAccountUserID.Text);
-                MessageBox.Show(testDialog.AddAccountPassword.Text);
+                    _accountService.AddAccount(account);
+                    RefreshAccountTree();
                 }
-            else
-            {
-                MessageBox.Show("Cancelled");
             }
-            testDialog.Dispose();
         }
 
+        /// <summary>
+        /// Handles the tree node click event to show character details.
+        /// </summary>
         private void treeView1_NodeMouseClick(object sender, TreeNodeMouseClickEventArgs e)
         {
-            if (e.Node.Text != null)
+            if (e.Node?.Text != null && e.Node.Parent != null)
             {
                 webBrowser1.Show();
-                webBrowser1.Navigate(string.Format("http://www.a3res.com/view/{0}/", e.Node.Text));
+                var url = _authService.GetCharacterViewUrl(e.Node.Text);
+                webBrowser1.Navigate(url);
             }
         }
 
-        public void logintoa3res(string user, string password)
+        /// <summary>
+        /// Handles the set path button click.
+        /// </summary>
+        private void button4_Click(object sender, EventArgs e)
         {
-            HttpWebRequest.Create("http://www.a3res.com/account/user/");
-            var loginAddress = "http://www.a3res.com/account/";
-            var loginData = new NameValueCollection
+            using (var dialog = new FolderBrowserDialog())
             {
-                {"userid", user},
-                {"userpassword", password}
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    _settingsService.A3ResPath = dialog.SelectedPath;
+                    txta3path.Text = dialog.SelectedPath;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Handles the play button click.
+        /// </summary>
+        private async void button1_Click(object sender, EventArgs e)
+        {
+            if (treeView1.SelectedNode == null || treeView1.SelectedNode.Parent == null)
+            {
+                MessageBox.Show("Please select a character to launch.", "No Character Selected",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!_launcherService.ValidateGamePath())
+            {
+                MessageBox.Show("Could not find moac.exe in the specified folder. Please set the correct path.",
+                    "Game Not Found", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var character = new Character
+            {
+                Name = treeView1.SelectedNode.Text,
+                AccountId = treeView1.SelectedNode.Parent.Name
             };
 
-            var client = new CookieAwareWebClient();
-            client.Login(loginAddress, loginData);
-        }
-
-        private void button4_Click(object sender, EventArgs e)
+            var password = treeView1.SelectedNode.Parent.Tag as string;
+            if (string.IsNullOrWhiteSpace(password))
             {
-            using (var findDialog = new FolderBrowserDialog())
-                {
-                if (findDialog.ShowDialog() == DialogResult.OK)
-                    {
-                    Settings.Default["a3res_path"] = findDialog.SelectedPath;
-                    txta3path.Text = findDialog.SelectedPath;
-                    Settings.Default.Save();
-                    }
-                }
+                MessageBox.Show("Account password not found.", "Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
 
-        private void button1_Click(object sender, EventArgs e)
-        {
-            if (File.Exists(txta3path.Text + "/moac.exe"))
+            if (_launcherService.LaunchGame(character, password))
             {
-                //System.Diagnostics.Process.Start(txta3path.Text + "/moac.exe", string.Format("-u {0} -p {1}", "eddow", "123456"));
-                ProcessStartInfo _processStartInfo = new ProcessStartInfo();
-                _processStartInfo.WorkingDirectory = txta3path.Text;
-                _processStartInfo.FileName = @"moac.exe";
-                _processStartInfo.Arguments = string.Format("-u {0} -p {1}", treeView1.SelectedNode.Text, treeView1.SelectedNode.Parent.Tag);
-                Process myProcess = Process.Start(_processStartInfo);
-                }
+                MessageBox.Show("Game launched successfully!", "Success",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             else
             {
-                MessageBox.Show("Could not find moac.exe in specified folder.");
-            }
-            }
-        private void populateAccounts()
-            {
-            OpenFileDialog dlg = new OpenFileDialog();
-            dlg.Title = "Open XML Document";
-            dlg.Filter = "XML Files (*.xml)|*.xml";
-            dlg.FileName = Application.StartupPath + "\\..\\..\\example.xml";
-            if (dlg.ShowDialog() == DialogResult.OK)
-                {
-                try
-                    {
-                    //Just a good practice -- change the cursor to a 
-                    //wait cursor while the nodes populate
-                    this.Cursor = Cursors.WaitCursor;
-                    //First, we'll load the Xml document
-                    XmlDocument xDoc = new XmlDocument();
-                    xDoc.Load(dlg.FileName);
-                    //Now, clear out the treeview, 
-                    //and add the first (root) node
-                    treeView1.Nodes.Clear();
-                    treeView1.Nodes.Add(new
-                      TreeNode(xDoc.DocumentElement.Name)); 
-                    TreeNode tNode = new TreeNode();
-                    tNode = (TreeNode)treeView1.Nodes[0];
-                    //We make a call to addTreeNode, 
-                    //where we'll add all of our nodes
-                    addAccounts(xDoc.DocumentElement, tNode);
-                    //Expand the treeview to show all nodes
-                    treeView1.ExpandAll();
-                    }
-                catch (XmlException xExc)
-                //Exception is thrown is there is an error in the Xml
-                    {
-                    MessageBox.Show(xExc.Message);
-                    }
-                catch (Exception ex) //General exception
-                    {
-                    MessageBox.Show(ex.Message);
-                    }
-                finally
-                    {
-                    this.Cursor = Cursors.Default; //Change the cursor back
-                    }
-                }
-            }
-        //This function is called recursively until all nodes are loaded
-        private void addAccounts(XmlNode xmlNode, TreeNode treeNode)
-            {
-            XmlNode xNode;
-            TreeNode tNode;
-            XmlNodeList xNodeList;
-            if (xmlNode.HasChildNodes) //The current node has children
-                {
-                xNodeList = xmlNode.ChildNodes;
-                for (int x = 0; x <= xNodeList.Count - 1; x++)
-                //Loop through the child nodes
-                    {
-                    xNode = xmlNode.ChildNodes[x];
-                    treeNode.Nodes.Add(xNode.Name);
-                    tNode = treeNode.Nodes[x];
-                    //addAccounts(xNode, tNode);
-                    }
-                }
-            else //No children, so add the outer xml (trimming off whitespace)
-                treeNode.Text = xmlNode.OuterXml.Trim();
-            }
-
-        private void button5_Click(object sender, EventArgs e)
-            {
-            populateAccounts();
+                MessageBox.Show("Failed to launch the game. Please check your settings.",
+                    "Launch Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
+
+        /// <summary>
+        /// Handles the load account list button click.
+        /// </summary>
+        private void button5_Click(object sender, EventArgs e)
+        {
+            LoadAccountsFromFile();
+        }
+
+        /// <summary>
+        /// Loads accounts from an XML file.
+        /// </summary>
+        private void LoadAccountsFromFile()
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Open Account List";
+                dialog.Filter = "XML Files (*.xml)|*.xml";
+
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    Cursor = Cursors.WaitCursor;
+
+                    try
+                    {
+                        if (_accountService.LoadAccountsFromXml(dialog.FileName))
+                        {
+                            RefreshAccountTree();
+                            MessageBox.Show("Accounts loaded successfully!", "Success",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        else
+                        {
+                            MessageBox.Show("Failed to load accounts from the selected file.",
+                                "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"Error loading accounts: {ex.Message}",
+                            "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    finally
+                    {
+                        Cursor = Cursors.Default;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Refreshes the account tree view with current account data.
+        /// </summary>
+        private void RefreshAccountTree()
+        {
+            treeView1.Nodes.Clear();
+
+            foreach (var account in _accountService.Accounts)
+            {
+                var accountNode = new TreeNode(account.ToString())
+                {
+                    Name = account.AccountId,
+                    Tag = account.EncryptedPassword
+                };
+
+                foreach (var character in account.Characters)
+                {
+                    var characterNode = new TreeNode(character.Name);
+                    accountNode.Nodes.Add(characterNode);
+                }
+
+                treeView1.Nodes.Add(accountNode);
+            }
+
+            treeView1.ExpandAll();
+        }
+    }
 }
